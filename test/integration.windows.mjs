@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import {
-  bindUser32, readPlacement, writePlacement, isOnScreen, workAreaOf,
+  bindUser32, readPlacement, writePlacement, isOnScreen, workAreaOf, lastInputTime,
   windowText, windowPid, enumTopLevel, SW_NORMAL, SW_MAXIMIZE,
 } from "../lib/win32.js";
 import { fitIntoWorkArea, rectToGeometry, geometryToRect, isValidGeometry } from "../lib/geometry.js";
@@ -192,9 +192,11 @@ try {
   check("真实工作区判定在屏", work === null || isOnScreen(b1, geometryToRect(g0)) === true);
   check("虚构离屏矩形判定为离屏", isOnScreen(b1, { left: -99999, top: -99999, right: -98000, bottom: -97800 }) === false);
 
-  section("9. 存活性");
+  section("9. 存活性与用户输入时间");
   check("活动窗口 IsWindow=true", b1.IsWindow(hwnd) === true);
   check("伪句柄 IsWindow=false", b1.IsWindow(1) === false);
+  const inputTick = lastInputTime(b1);
+  check("lastInputTime 可读到非负整数 tick", typeof inputTick === "number" && Number.isInteger(inputTick) && inputTick >= 0, String(inputTick));
 } catch (error) {
   failed++;
   console.log("\n异常:", error?.message);

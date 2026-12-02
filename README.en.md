@@ -37,7 +37,9 @@ Nothing to configure.
 
 - **First run**: keeps the current window and starts recording.
 - **After that**: size, position and maximized state are recorded whenever they change (checked every half second).
-- **Next launch**: the last geometry is restored and verified across polls. Failed attempts and startup resets are retried for up to 10 seconds; recording starts only after the restored state stays stable for 4 seconds.
+- **Next launch**: restores the last normal-window size, position and maximized state and verifies across polls. Failed attempts and startup resets back to default bounds are retried for up to 10 seconds; if the user resizes, moves, or unmaximizes the window after restoration takes effect, the plugin immediately accepts and records the change instead of snapping it back.
+
+Background startup is supported, even when the window is opened much later after login. The plugin searches every half second for the first 90 seconds, then every 5 seconds until the window appears or the plugin is disabled. Hidden windows are not forced open and do not overwrite the previous record.
 
 After startup verification, DSH saves the final geometry when it exits normally. If Windows shuts down or restarts without running plugin cleanup, the most recent periodic save is used. Adjustments in the last half second can still be lost.
 
@@ -74,7 +76,8 @@ At the top of `lib/index.js`:
 | Constant | Default | Meaning |
 |---|---|---|
 | `POLL_MS` | `500` | Check interval in milliseconds |
-| `WAIT_MS` | `90000` | How long to wait for the main window |
+| `WAIT_MS` | `90000` | How long to wait before switching to less frequent window discovery (milliseconds) |
+| `DISCOVERY_RETRY_MS` | `5000` | Window discovery interval after a long wait (milliseconds) |
 | `RESTORE_SETTLE_MS` | `4000` | How long the restored state must remain stable before recording |
 | `RESTORE_WAIT_MS` | `10000` | Maximum restoration retry time per window |
 
@@ -89,7 +92,6 @@ This guard is a requirement, not a nicety: an earlier version fell back to "the 
 ## Limitations
 
 - **The window briefly appears at the default size.** The plugin can only adjust it once it exists; the creation-time default is hard-coded in the official `app.asar`.
-- During startup verification, a resize can trigger another restore. Wait for the window to settle before adjusting it.
 - **Fullscreen is not tracked**, only normal and maximized.
 - **After a force-kill, crash or power loss**, the last adjustment may be lost (the periodic record is what survives).
 - No snapping or split-screen logic; Windows snap behaviour is unchanged.

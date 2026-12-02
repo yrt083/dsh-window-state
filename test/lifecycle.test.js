@@ -26,12 +26,16 @@ async function harness(initial = saved) {
     failRename: false,
     flags: 0,
     showCmd: null,
+    inputTime: 1000,
+    dpiDelta: 0,
     attempts: 0,
+    scans: 0,
     commits: 0,
     writeOptions: [],
     logs: [],
     stopped: false,
     interval: null,
+    userInput() { if (h.inputTime !== null) h.inputTime += 100; },
     poll(ms = 2000) { time += ms; if (!h.stopped) tick(); },
     dispose() { dispose(); },
     temporaryExists() { return temporary !== undefined; },
@@ -90,15 +94,19 @@ async function harness(initial = saved) {
         assert.equal(hwnd, h.handle);
         h.attempts++;
         if (h.reject) return false;
-        if (!h.ignore) h.current = { ...geometry.rectToGeometry(rect), maximized: showCmd === 3 };
+        if (!h.ignore) {
+          const g = geometry.rectToGeometry(rect);
+          h.current = { ...g, width: g.width + h.dpiDelta, maximized: showCmd === 3 };
+        }
         return true;
       },
       isOnScreen: () => true,
       workAreaOf: () => ({ left: 0, top: 0, right: 1920, bottom: 1080 }),
+      lastInputTime: () => h.inputTime,
       windowPid: () => 1,
       processImagePath: () => h.own ? "host.exe" : "browser.exe",
       normalizeExePath: path => path,
-      enumTopLevel: (_b, visitor) => { if (h.exists) visitor(h.handle); },
+      enumTopLevel: (_b, visitor) => { h.scans++; if (h.exists) visitor(h.handle); },
       SW_NORMAL: 1,
       SW_MAXIMIZE: 3,
     },
@@ -238,6 +246,83 @@ await test("a later replacement gets a fresh window-discovery deadline", async (
   assert.deepEqual(stateOf(h.current), stateOf(saved));
 });
 
+await test("a main window opened long after Windows login is still restored and recorded", async () => {
+  const h = await harness();
+  h.visible = false;
+  h.poll(91_000);
+  h.poll(120_000);
+  assert.equal(h.stopped, false, "background startup must not permanently stop discovery");
+  assert.deepEqual(h.disk, saved, "hidden startup defaults must not overwrite the record");
+  assert.equal(h.attempts, 0, "do not show a hidden window by restoring it");
+  h.visible = true;
+  h.poll(5000); h.poll(); h.poll();
+  assert.deepEqual(stateOf(h.current), stateOf(saved));
+  h.current = { x: 100, y: 80, width: 1080, height: 780, maximized: false };
+  h.poll();
+  assert.deepEqual(stateOf(h.disk), h.current);
+  h.dispose();
+});
+
+await test("a missing window can appear after the discovery timeout on the first run", async () => {
+  const h = await harness(null);
+  h.exists = false;
+  h.poll(91_000);
+  h.poll(120_000);
+  assert.equal(h.stopped, false);
+  assert.equal(h.disk, null);
+  h.exists = true;
+  h.poll(5000);
+  assert.deepEqual(stateOf(h.disk), defaults);
+  h.dispose();
+});
+
+await test("a replacement appearing after a long wait restores the latest user size", async () => {
+  const h = await harness();
+  settle(h);
+  h.current = { x: 100, y: 80, width: 1080, height: 780, maximized: false };
+  h.poll();
+  const latest = stateOf(h.disk);
+  h.exists = false;
+  h.poll();
+  h.poll(91_000);
+  h.poll(120_000);
+  assert.equal(h.stopped, false);
+  h.exists = true;
+  h.handle = 2;
+  h.current = { ...defaults };
+  h.poll(5000); h.poll(); h.poll();
+  assert.deepEqual(stateOf(h.current), latest);
+  assert.deepEqual(stateOf(h.disk), latest);
+  h.dispose();
+});
+
+await test("disposing while waiting for a late window stops discovery without changing state", async () => {
+  const h = await harness();
+  h.visible = false;
+  h.poll(91_000);
+  h.dispose();
+  h.visible = true;
+  h.poll(120_000);
+  assert.equal(h.stopped, true);
+  assert.equal(h.attempts, 0);
+  assert.deepEqual(h.disk, saved);
+});
+
+await test("long background waits reduce window scans and emit only one warning", async () => {
+  const h = await harness();
+  h.visible = false;
+  h.poll(91_000);
+  assert.equal(h.scans, 1);
+  for (let i = 0; i < 9; i++) h.poll(500);
+  assert.equal(h.scans, 1);
+  h.poll(500);
+  assert.equal(h.scans, 2);
+  h.poll(5000);
+  assert.equal(h.scans, 3);
+  assert.equal(h.logs.length, 1);
+  h.dispose();
+});
+
 await test("normal exit captures a final adjustment even when the window is hidden", async () => {
   const h = await harness();
   settle(h);
@@ -325,6 +410,130 @@ await test("invalid geometry cannot corrupt a valid record", async () => {
   h.current = { ...defaults, width: 0 };
   h.poll(); h.dispose();
   assert.deepEqual(stateOf(h.disk), stateOf(saved));
+});
+
+await test("unmaximizing right after restart is never bounced back to maximized", async () => {
+  const h = await harness();
+  h.poll(500);
+  assert.equal(h.attempts, 1);
+  assert.deepEqual(stateOf(h.current), stateOf(saved));
+  // User immediately unmaximizes during the 4s verification window; normal size stays saved's small size.
+  h.userInput();
+  h.current = { ...stateOf(saved), maximized: false };
+  h.poll(500);
+  assert.equal(h.attempts, 1, "must not re-maximize after user unmaximizes");
+  assert.equal(h.current.maximized, false);
+  assert.deepEqual(stateOf(h.disk), { ...stateOf(saved), maximized: false });
+  // Further resizing works freely too.
+  h.userInput();
+  h.current = { x: 140, y: 100, width: 960, height: 640, maximized: false };
+  h.poll(500);
+  assert.equal(h.attempts, 1);
+  assert.deepEqual(stateOf(h.disk), h.current);
+  h.dispose();
+});
+
+await test("unmaximizing when normal size equals startup default is respected on user input", async () => {
+  const sameRectMaximized = { ...defaults, schema: 1, maximized: true };
+  const h = await harness(sameRectMaximized);
+  h.poll(500);
+  assert.equal(h.attempts, 1);
+  assert.equal(h.current.maximized, true);
+  // User clicks Restore: state matches defaults, but user input occurred and geometry was already default.
+  h.userInput();
+  h.current = { ...defaults };
+  h.poll(500);
+  assert.equal(h.attempts, 1, "must not bounce back when user unmaximizes default-sized window");
+  assert.equal(h.current.maximized, false);
+  assert.deepEqual(stateOf(h.disk), defaults);
+  h.dispose();
+});
+
+await test("startup unmaximizing without user input still re-restores maximized state", async () => {
+  const sameRectMaximized = { ...defaults, schema: 1, maximized: true };
+  const h = await harness(sameRectMaximized);
+  h.poll(500);
+  assert.equal(h.attempts, 1);
+  // Startup flow unmaximizes without any user input.
+  h.current = { ...defaults };
+  h.poll(500);
+  assert.equal(h.attempts, 2);
+  assert.equal(h.current.maximized, true);
+  h.poll(2000); h.poll(2000);
+  assert.deepEqual(stateOf(h.disk), stateOf(sameRectMaximized));
+  h.dispose();
+});
+
+await test("resizing a normal window right after restart is immediately accepted", async () => {
+  const normalSaved = { schema: 1, x: 90, y: 70, width: 1000, height: 700, maximized: false };
+  const h = await harness(normalSaved);
+  h.poll(500);
+  assert.equal(h.attempts, 1);
+  h.userInput();
+  const resized = { x: 90, y: 70, width: 1200, height: 760, maximized: false };
+  h.current = { ...resized };
+  h.poll(500);
+  assert.equal(h.attempts, 1, "must not snap back to saved size");
+  assert.deepEqual(stateOf(h.current), resized);
+  assert.deepEqual(stateOf(h.disk), resized);
+  h.dispose();
+});
+
+await test("startup reset to default geometry still re-restores even if mouse moved", async () => {
+  const h = await harness();
+  h.poll(500);
+  assert.equal(h.attempts, 1);
+  h.userInput(); // e.g. user moved mouse while app was launching
+  h.current = { ...defaults }; // host reset window back to startup default geometry
+  h.poll(500);
+  assert.equal(h.attempts, 2);
+  assert.deepEqual(stateOf(h.current), stateOf(saved));
+  h.poll(2000); h.poll(2000);
+  assert.deepEqual(stateOf(h.disk), stateOf(saved));
+  h.dispose();
+});
+
+await test("user unmaximize right before exit saves even before the next poll", async () => {
+  const h = await harness();
+  h.poll(500);
+  h.userInput();
+  const unmaximized = { ...stateOf(saved), maximized: false };
+  h.current = { ...unmaximized };
+  h.dispose();
+  assert.deepEqual(stateOf(h.disk), unmaximized);
+});
+
+await test("DPI rounding of 1-2px after writePlacement settles without retrying or timing out", async () => {
+  const h = await harness();
+  h.dpiDelta = 1;
+  h.poll(500);
+  assert.equal(h.attempts, 1);
+  h.poll(2000);
+  h.poll(2000);
+  assert.equal(h.attempts, 1, "must not hammer writePlacement for 1px DPI rounding");
+  assert.equal(h.logs.some(m => m.includes("已恢复")), true);
+  assert.equal(h.logs.some(m => m.includes("超时")), false);
+  // User can still unmaximize freely afterwards and it gets persisted.
+  h.userInput();
+  h.current = { ...h.current, maximized: false };
+  h.poll(500);
+  assert.equal(h.disk.maximized, false);
+  h.dispose();
+});
+
+await test("without GetLastInputInfo, non-default user unmaximize still works while default resets retry", async () => {
+  const h = await harness();
+  h.inputTime = null;
+  h.poll(500);
+  h.current = { ...defaults };
+  h.poll(500);
+  assert.equal(h.attempts, 2);
+  const unmaximized = { ...stateOf(saved), maximized: false };
+  h.current = { ...unmaximized };
+  h.poll(500);
+  assert.equal(h.attempts, 2);
+  assert.deepEqual(stateOf(h.disk), unmaximized);
+  h.dispose();
 });
 
 console.log(`\nlifecycle.test.js: ${passed} passed`);
