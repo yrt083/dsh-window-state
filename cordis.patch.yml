@@ -2,4 +2,4 @@
 # 行名必须等于包名：loader 用它 resolve 到本包。
 - insert:
     - id: dsh-window-state
-      name: 'dsh-window-state'
+      name: '@yrt083/dsh-window-state'

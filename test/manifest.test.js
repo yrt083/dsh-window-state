@@ -15,7 +15,10 @@ const ok = (label, fn) => { fn(); n++; console.log(`  PASS  ${label}`); };
 const exists = (p) => existsSync(join(ROOT, p));
 
 console.log("包清单");
-ok("name 合法且为小写连字符", () => assert.match(pkg.name, /^[a-z0-9][a-z0-9-]*$/));
+ok("name 合法（支持可选 scope 与小写连字符）", () => assert.match(pkg.name, /^(@[a-z0-9][a-z0-9-]*\/)?[a-z0-9][a-z0-9-]*$/));
+if (pkg.name.startsWith("@")) {
+  ok("scoped 包声明 publishConfig.access=public", () => assert.equal(pkg.publishConfig?.access, "public"));
+}
 ok("version 语义化", () => assert.match(pkg.version, /^\d+\.\d+\.\d+/));
 ok("description 存在", () => assert.ok(pkg.description.length > 20));
 ok("license 为 MIT", () => assert.equal(pkg.license, "MIT"));

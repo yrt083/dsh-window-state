@@ -1,4 +1,4 @@
-# dsh-window-state
+# @yrt083/dsh-window-state
 
 English | [中文](./README.md)
 
@@ -10,22 +10,23 @@ Remembers the **DeepSeek Harness Desktop** main window's size, position and maxi
 
 On other platforms it logs one info line and returns, without errors or impact on the host.
 
-## Install
+## Install & Update
 
-> Not published to npm yet. Use the GitHub form below.
-
-From GitHub:
+From npm (recommended; supports version checks and one-click updates in DSH's built-in plugin manager):
 
 ```sh
-dsh plugin --profile desktop add github:muqing-kg/dsh-window-state
+dsh plugin --profile desktop add @yrt083/dsh-window-state
 ```
 
-Or install it from the Plugins page in DSH settings. **Restart DSH afterwards.**
+Or install `@yrt083/dsh-window-state` from the Plugins page in DSH settings. **Restart DSH afterwards.**
 
-From source (if you want to modify it):
+- **Updates**: Once installed from npm, newer releases can be checked and updated directly in DSH Settings → Plugins.
+- **Migrating from an earlier copy**: If you previously installed `dsh-window-state` from a local path or GitHub, uninstall the old package first and install `@yrt083/dsh-window-state` instead (`~/.dsh/window-state.json` is preserved and shared).
+
+From source (for development):
 
 ```sh
-git clone https://github.com/muqing-kg/dsh-window-state.git
+git clone https://github.com/yrt083/dsh-window-state.git
 cd dsh-window-state
 npm install
 dsh plugin --profile desktop add .

@@ -1,4 +1,4 @@
-# 窗口状态记忆 · dsh-window-state
+# 窗口状态记忆 · @yrt083/dsh-window-state
 
 [English](./README.en.md) | 中文
 
@@ -10,22 +10,23 @@
 
 其他平台上插件会记一条 info 日志后跳过，不报错、不影响宿主。
 
-## 安装
+## 安装与更新
 
-> 尚未发布到 npm。请直接用下面的 GitHub 方式安装。
-
-从 GitHub 安装：
+从 npm 安装（推荐，可在 DSH 内置插件管理器中自动检查并一键更新）：
 
 ```sh
-dsh plugin --profile desktop add github:muqing-kg/dsh-window-state
+dsh plugin --profile desktop add @yrt083/dsh-window-state
 ```
 
-或在 DSH 设置面板的插件页中安装。**安装后需重启 DSH。**
+或在 DSH 设置面板的插件管理页直接输入 `@yrt083/dsh-window-state` 安装。**安装后需重启 DSH。**
 
-从源码安装（想改代码时）：
+- **更新**：从 npm 安装后，后续新版本可直接在 DSH 设置 → 插件管理中点击更新。
+- **从旧版迁移**：如果你之前通过本地路径或 GitHub 安装过 `dsh-window-state`，请先卸载旧版，再安装 `@yrt083/dsh-window-state`（状态文件 `~/.dsh/window-state.json` 通用，不会丢失）。
+
+从源码安装（开发调试）：
 
 ```sh
-git clone https://github.com/muqing-kg/dsh-window-state.git
+git clone https://github.com/yrt083/dsh-window-state.git
 cd dsh-window-state
 npm install
 dsh plugin --profile desktop add .

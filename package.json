@@ -1,6 +1,6 @@
 {
-  "name": "dsh-window-state",
-  "version": "0.1.0",
+  "name": "@yrt083/dsh-window-state",
+  "version": "0.1.1",
   "description": "DSH 桌面版窗口状态记忆：记住主窗口的尺寸、位置与最大化状态，下次启动自动恢复。Remembers the DeepSeek Harness Desktop main window's size, position and maximized state, and restores them on the next launch.",
   "type": "module",
   "main": "./lib/index.js",
@@ -46,11 +46,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/muqing-kg/dsh-window-state.git"
+    "url": "git+https://github.com/yrt083/dsh-window-state.git"
   },
-  "homepage": "https://github.com/muqing-kg/dsh-window-state#readme",
+  "homepage": "https://github.com/yrt083/dsh-window-state#readme",
   "bugs": {
-    "url": "https://github.com/muqing-kg/dsh-window-state/issues"
+    "url": "https://github.com/yrt083/dsh-window-state/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "dsh": {
     "manifestVersion": 1,
