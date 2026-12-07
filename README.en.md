@@ -2,13 +2,12 @@
 
 English | [中文](./README.md)
 
-Remembers the **DeepSeek Harness Desktop** main window's size, position and maximized state: drag the window to whatever shape you like, and it comes back that way on the next launch.
+Remembers the **DeepSeek Harness Desktop** main window's size, position and maximized state, the left sidebar's width and collapsed state, and the right sidebar's width.
 
 ## Platform
 
-**Windows only.** The plugin uses Win32's `user32.dll` to read and write window state; macOS and Linux would need entirely different implementations (`CGWindow` / X11).
-
-On other platforms it logs one info line and returns, without errors or impact on the host.
+- **Main window state is Windows only.** It uses Win32's `user32.dll`.
+- **Sidebar preferences work on Windows, macOS, and Linux.** DSH's renderer reads and writes them synchronously using `localStorage`.
 
 ## Install & Update
 
@@ -36,6 +35,8 @@ dsh plugin --profile desktop add .
 
 Nothing to configure.
 
+### Main window
+
 - **First run**: keeps the current window and starts recording.
 - **After that**: size, position and maximized state are recorded whenever they change (checked every half second).
 - **Next launch**: restores the last normal-window size, position and maximized state and verifies across polls. Failed attempts and startup resets back to default bounds are retried for up to 10 seconds; if the user resizes, moves, or unmaximizes the window after restoration takes effect, the plugin immediately accepts and records the change instead of snapping it back.
@@ -50,6 +51,17 @@ To reset, delete the state file:
 
 ```powershell
 Remove-Item "$env:USERPROFILE\.dsh\window-state.json"
+```
+
+### Sidebars
+
+- **Left sidebar** remembers its last expanded width (264–420 px, default 280 px). At viewport widths of 1024 px and above, it also remembers whether it was collapsed. Reopening the sidebar restores its last expanded width.
+- **Right sidebar** starts at 45% of the viewport width (at least 300 px) when first opened. The plugin remembers the width after you resize it. On restore, DSH limits the width to a minimum of 300 px and a maximum of 70% of the viewport (also at least 300 px).
+
+Sidebar preferences are stored separately under `dsh-window-state.sidebar.v1` in the desktop renderer's `dsh-app://app/` `localStorage`. Invalid records are treated as missing, and records written by newer schema versions are preserved. To reset the sidebars, run this command in DSH's developer tools console, then reload the page or restart DSH immediately.
+
+```js
+localStorage.removeItem("dsh-window-state.sidebar.v1");
 ```
 
 ## State file
@@ -97,20 +109,24 @@ This guard is a requirement, not a nicety: an earlier version fell back to "the 
 - **After a force-kill, crash or power loss**, the last adjustment may be lost (the periodic record is what survives).
 - No snapping or split-screen logic; Windows snap behaviour is unchanged.
 - If the official desktop app ever implements window-state persistence itself, this plugin should be removed.
+- DSH controls the left sidebar overlay on narrow screens and whether the right sidebar is shown or fullscreen. The rendered widths also depend on the space available in the current layout.
+- At startup, the plugin waits up to 10 seconds for a wider viewport to finish restoring a collapsed left sidebar or a clamped right sidebar width. After the timeout, the previous record is preserved. Sidebar preferences are local and are cleared with DSH's site data.
 
 ## Development
 
 ```sh
-npm test              # all seven suites
+npm test              # all eight suites
+npm run test:manifest # package manifest and entry points (any platform)
 npm run test:unit     # geometry (any platform)
 npm run test:lifecycle # restore/shutdown regression tests (any platform)
+npm run test:sidebar  # sidebar persistence (any platform)
 npm run test:windows  # FFI and window behaviour
 npm run test:e2e      # end-to-end load
 npm run test:dispose  # record-on-exit
 npm run test:safety   # never touches other applications
 ```
 
-`test:manifest`, `test:unit` and `test:lifecycle` run anywhere. The lifecycle suite uses an isolated filesystem/Win32 simulation and a fake clock; its VM module flag may emit an experimental warning. The other four need real Windows and DSH — the plugin only touches processes whose executable matches `execPath`, so under plain node it correctly refuses every DSH window and those suites skip the assertions that need a real window:
+`test:manifest`, `test:unit`, `test:lifecycle` and `test:sidebar` run anywhere. The lifecycle suite uses an isolated filesystem, a Win32 simulation and a fake clock. Its VM module flag may emit an experimental warning. The sidebar suite runs the actual client script in Node.js with a simulated DSH layout and local storage. The other four need real Windows and DSH — the plugin only touches processes whose executable matches `execPath`, so under plain node it correctly refuses every DSH window and those suites skip the assertions that need a real window:
 
 ```powershell
 $env:ELECTRON_RUN_AS_NODE=1

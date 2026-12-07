@@ -1,11 +1,12 @@
 {
   "name": "@yrt083/dsh-window-state",
-  "version": "0.1.1",
-  "description": "DSH 桌面版窗口状态记忆：记住主窗口的尺寸、位置与最大化状态，下次启动自动恢复。Remembers the DeepSeek Harness Desktop main window's size, position and maximized state, and restores them on the next launch.",
+  "version": "0.2.0",
+  "description": "记住 DSH 桌面版主窗口和侧边栏的状态，下次启动自动恢复。Remembers the DeepSeek Harness Desktop main window and sidebar preferences across launches.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
@@ -35,10 +36,11 @@
     "dsh": ">=0.2.0-rc.1"
   },
   "scripts": {
-    "test": "node test/manifest.test.js && node test/geometry.test.js && node --experimental-vm-modules test/lifecycle.test.js && node test/integration.windows.mjs && node test/e2e.host.mjs && node test/dispose.host.mjs && node test/safety.host.mjs",
+    "test": "node test/manifest.test.js && node test/geometry.test.js && node --experimental-vm-modules test/lifecycle.test.js && node test/sidebar.test.js && node test/integration.windows.mjs && node test/e2e.host.mjs && node test/dispose.host.mjs && node test/safety.host.mjs",
     "test:manifest": "node test/manifest.test.js",
     "test:unit": "node test/geometry.test.js",
     "test:lifecycle": "node --experimental-vm-modules test/lifecycle.test.js",
+    "test:sidebar": "node test/sidebar.test.js",
     "test:windows": "node test/integration.windows.mjs",
     "test:e2e": "node test/e2e.host.mjs",
     "test:dispose": "node test/dispose.host.mjs",
@@ -59,9 +61,13 @@
   "dsh": {
     "manifestVersion": 1,
     "displayName": "窗口状态记忆",
-    "description": "记住 DSH 桌面版主窗口的尺寸、位置与最大化状态，下次启动自动恢复。",
+    "description": "记住 DSH 桌面版主窗口的尺寸、位置、最大化状态和侧边栏偏好，下次启动自动恢复。",
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout"]
     }
   },
   "devDependencies": {

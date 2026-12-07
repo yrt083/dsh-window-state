@@ -50,6 +50,7 @@ jobs:
       - name: Run cross-platform test suites
         run: |
           npm run test:manifest
+          npm run test:sidebar
           npm run test:unit
           npm run test:lifecycle
 

@@ -2,13 +2,12 @@
 
 [English](./README.en.md) | 中文
 
-让 **DeepSeek Harness 桌面版**记住主窗口的尺寸、位置与最大化状态：你把窗口拖成什么样子，下次启动它自己就回去了。
+让 **DeepSeek Harness 桌面版**记住主窗口的尺寸、位置与最大化状态，以及左侧栏的宽度和折叠状态、右侧栏的宽度。
 
 ## 平台
 
-**仅 Windows。** 插件依赖 Win32 的 `user32.dll` 读写窗口状态；macOS 与 Linux 需要完全不同的实现（`CGWindow` / X11）。
-
-其他平台上插件会记一条 info 日志后跳过，不报错、不影响宿主。
+- **主窗口状态仅 Windows 支持。** 通过 Win32 的 `user32.dll` 读写。
+- **侧栏状态支持 Windows、macOS 和 Linux。** 通过 DSH 渲染进程中的 `localStorage` 同步读写。
 
 ## 安装与更新
 
@@ -36,6 +35,8 @@ dsh plugin --profile desktop add .
 
 装上即可，没有配置项。
 
+### 主窗口
+
 - **第一次运行**：沿用当前窗口，开始记录。
 - **之后**：窗口尺寸、位置或最大化状态变化时自动记录（每半秒检查一次）。
 - **下次启动**：恢复上次的小窗口尺寸、位置与最大化状态，并跨轮询验证。失败或被启动流程重置回默认态时最多重试 10 秒；还原生效后若检测到用户主动缩放、移动或取消最大化，会立即放行并开始记录，不会把窗口弹回旧状态。
@@ -50,6 +51,17 @@ dsh plugin --profile desktop add .
 
 ```powershell
 Remove-Item "$env:USERPROFILE\.dsh\window-state.json"
+```
+
+### 侧边栏
+
+- **左侧栏**记住上次展开的宽度（264–420 px，默认 280 px）。在宽度至少 1024 px 的布局中，还会记住是否折叠。折叠后再展开时会恢复上次展开的宽度。
+- **右侧栏**首次打开时由 DSH 按当时视口宽度的 45%（至少 300 px）设置默认宽度。拖动调整后会记住宽度。恢复时由 DSH 按当前视口限制宽度，最小为 300 px，上限为视口宽度的 70%（至少 300 px）。
+
+侧栏偏好单独保存在桌面渲染进程 `dsh-app://app/` 的 `localStorage` 中，键为 `dsh-window-state.sidebar.v1`。损坏的记录视为无记录，更高版本的记录会原样保留。要重置侧栏，在 DSH 的开发者工具控制台运行下面的命令，再立即重新加载页面或重启 DSH。
+
+```js
+localStorage.removeItem("dsh-window-state.sidebar.v1");
 ```
 
 ## 状态文件
@@ -97,20 +109,24 @@ Remove-Item "$env:USERPROFILE\.dsh\window-state.json"
 - **强杀、崩溃或断电时**，最后一次调整可能丢失（此时以轮询记录为准）。
 - 不含窗口吸附或分屏逻辑，不改变 Windows 的贴靠行为。
 - 若官方桌面版未来自己实现了窗口状态持久化，本插件应卸载。
+- 窄屏的左栏覆盖层由 DSH 管理，右栏的显示和全屏状态也由 DSH 决定。侧栏的实际显示宽度还受当前布局可用空间影响。
+- 启动时若视口太窄，插件最多等 10 秒补恢复左栏折叠态和受限的右栏宽度。超时后保留之前的记录。侧栏记录存放在本地，会随 DSH 站点数据一起清除。
 
 ## 开发
 
 ```sh
-npm test              # 全部七套
+npm test              # 全部八套
+npm run test:manifest # 包清单与发布入口（任意平台）
 npm run test:unit     # 几何计算（任意平台）
 npm run test:lifecycle # 还原与关机回归测试（任意平台）
+npm run test:sidebar  # 侧栏状态记忆（任意平台）
 npm run test:windows  # FFI 与窗口行为
 npm run test:e2e      # 端到端加载
 npm run test:dispose  # 退出前记录
 npm run test:safety   # 不误伤其他程序（安全边界）
 ```
 
-`test:manifest`、`test:unit` 与 `test:lifecycle` 在任意平台可跑。生命周期测试使用隔离的文件系统、Win32 模拟与虚拟时钟，VM 模块参数可能产生实验性功能警告。其余四套需要真实 Windows 与 DSH 环境——插件只操作 `execPath` 相同的进程，用系统 node 运行时它会（正确地）拒绝任何 DSH 窗口，因此这些套件会跳过依赖真实窗口的断言：
+`test:manifest`、`test:unit`、`test:lifecycle` 和 `test:sidebar` 在任意平台可跑。生命周期测试使用隔离的文件系统、Win32 模拟与虚拟时钟，VM 模块参数可能产生实验性功能警告。侧栏测试在 Node.js 中执行真实客户端脚本，模拟 DSH 布局和本地存储。其余四套需要真实 Windows 与 DSH 环境——插件只操作 `execPath` 相同的进程，用系统 node 运行时它会（正确地）拒绝任何 DSH 窗口，因此这些套件会跳过依赖真实窗口的断言：
 
 ```powershell
 $env:ELECTRON_RUN_AS_NODE=1
